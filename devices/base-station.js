@@ -11,24 +11,38 @@ export default class BaseStation extends RingSocketDevice {
     }
 
     async detectVolumeAccess() {
+        // Catch throws so a failed probe cannot block info/tamper from being published.
+        // Wait 2s for the echo. If the type is allowed but supportsVolume is still
+        // false, probe with the same DeviceInfoSet payload via setInfo.
         const origVolume = (this.device.data.volume && !isNaN(this.device.data.volume) ? this.device.data.volume : 0)
         const testVolume = (origVolume === 1) ? .99 : origVolume+.01
-        this.device.setVolume(testVolume)
-        await utils.sleep(1)
-        if (this.device.data.volume === testVolume) {
-            this.debug('Account has access to set volume on base station, enabling volume control')
-            this.device.setVolume(origVolume)
-            this.entity.volume = {
-                component: 'number',
-                category: 'config',
-                min: 0,
-                max: 100,
-                mode: 'slider',
-                icon: 'hass:volume-high'
+        try {
+            await this.applyVolume(testVolume)
+            await utils.sleep(2)
+            if (this.device.data.volume === testVolume) {
+                this.debug('Account has access to set volume on base station, enabling volume control')
+                await this.applyVolume(origVolume)
+                this.entity.volume = {
+                    component: 'number',
+                    category: 'config',
+                    min: 0,
+                    max: 100,
+                    mode: 'slider',
+                    icon: 'hass:volume-high'
+                }
+            } else {
+                this.debug('Account does not have access to set volume on base station, disabling volume control')
             }
-        } else {
-            this.debug('Account does not have access to set volume on base station, disabling volume control')
+        } catch (e) {
+            this.debug(`Volume access probe failed (${e.message}); disabling volume control`)
         }
+    }
+
+    applyVolume(volume) {
+        if (this.device.supportsVolume) {
+            return this.device.setVolume(volume)
+        }
+        return this.device.setInfo({ device: { v1: { volume } } })
     }
 
     publishState(data) {
@@ -69,7 +83,7 @@ export default class BaseStation extends RingSocketDevice {
         } else if (!(message >= 0 && message <= 100)) {
             this.debug('Volume command received but out of range (0-100)')
         } else {
-            this.device.setVolume(volume/100)
+            this.applyVolume(volume/100)
         }
     }
 

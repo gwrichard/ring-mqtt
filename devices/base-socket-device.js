@@ -120,7 +120,8 @@ export default class RingSocketDevice extends RingDevice {
                 ? {maxVolume: this.device.data.maxVolume } : {},
             ... this.device.data.hasOwnProperty('networkConnection') && this.device.data.networkConnection === 'wlan0'
                 && this.device.data.hasOwnProperty('networks') && this.device.data.networks.hasOwnProperty('wlan0')
-                    ? { wirelessNetwork: this.device.data.networks.wlan0.ssid, wirelessSignal: this.device.data.networks.wlan0.rssi } : {}
+                    ? { wirelessNetwork: this.device.data.networks.wlan0.ssid, wirelessSignal: this.device.data.networks.wlan0.rssi } : {},
+            ...(typeof this.extraInfoAttributes === 'function' ? this.extraInfoAttributes() : {})
         }
         this.mqttPublish(this.entity.info.state_topic, JSON.stringify(attributes), 'attr')
         this.publishAttributeEntities(attributes)
